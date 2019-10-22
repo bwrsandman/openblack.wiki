@@ -38,7 +38,7 @@ By contrast, the 2P level having a lower scene complexity (lowest amount of bloc
 
 My first optimization goal is to have level 5 run at my screen's refresh rate, which means aiming for 7ms. My second optimization goal is to bring the rendering of level 5 as close to that of 2P as possible, around 3ms.
 
-## Profiling bottlenecks
+## Profiling: Initial bottlenecks
 
 OpenBlack has a basic reporting of frames frequency and duration rendered with Dear ImGui[1]. While this is nice, it does not supply sufficient information about bottlenecks and how a frame's time is split up. I could use an external tool such as perf or Intel's Vtune to analyze hotspots but these external tools require running and stopping the application and tend to be better suited for low-level optimization. 
 
@@ -56,13 +56,59 @@ As we can see, the CPU render loop is single-threaded and has a sync point with 
 In the GPU Frame which runs for about the same duration as `Render Frame`, we have the passes running for under 2.5ms. There is a large missing section which seems to suggest that there's a synchronization issue.
 
 The issue was actually from the rendering library, bgfx [4], which is missing vital information about CPU-GPU upload.
-As it happens, the game is uploading updates to vertices on every frame.
+As it happens, the game is destroying and re-crating vertex buffers at each frame.
 
 ![Filled in Hole](https://user-images.githubusercontent.com/1013356/67166083-a0304600-f38c-11e9-8c6d-73caec47e5c8.png)
 
-The first optimization to be done is to eliminate this upload on each frame since geometry in these scenes are static. The vertex data should be uploaded once at scene load and left up for the rest of the rendering duration.
+All geometry in the scene is static except for the geometry of the UI. The first optimization to be done is to eliminate this recreation of buffers on each frame. The vertex data should be uploaded once at scene load and left up for the rest of the rendering duration for static geometry. For UI geometry, conservative recreation should be done.
 
 ## Optimization: Eliminating Vertex Upload
+
+The bgfx library has three types of index and vertex buffers:
+* static: create and upload once in device read-only VRAM.
+* dynamic: create once and upload whenever in host-shared read-write VRAM.
+* transient: re-created and uploaded every frame.
+
+Transient buffers are a higher-level rendering library construct. They exist to make programming easier. Their purpose is to make fetching a temporary buffer easy and have no need for user to manage them. They request a buffer in one frame and they get a handle. Behind the scenes, bgfx stores all transient data in a bgfx-managed buffers. If at least one has been requested, bgfx will refresh the buffer and use it during rendering. The size of the transient buffer can be configured at initialization. The default size of transient buffers is 6 MiB for Vertices and 2 MiB for Indices. With the all windows opened, ImGui needs less than 6000 vertices of size 20 B which is about 2% of the size of the transient buffer.
+
+For such a small amount of data to cause the GPU to destroy and recreate a buffer every frame, it is quite wasteful as allocations of memory are not quick on a GPU.
+
+The first step I took is to merge all the transient buffer uses into one large buffer which can use offsets for both vertices and indices. This way, only one buffer needs to be recreated when the size needed changes (e.g. a new window spawns).
+
+I removed the use of transient buffers in the bgfx-imgui code and made use of a dynamic buffer. Vertex data still gets uploaded every frame, which is needed for things such as wigdet plots, moving windows and changing text.
+
+The UI code keeps track of the needed space to draw the entire ui. With this, the dynamic buffer will resize (thus recreating the buffer) only if there is not enough space. The buffer will not shrink as this would be too expensive. Ideally, we would precalculate the maximum size of UI given the permutations of the menus but this would sacrifice too much usability for the sake of a small reduction in jitter (spikes in single frames).
+
+The result is that the UI buffers no longer recreate every frame and the time spent there disappears in the GPU profiler.
+
+![Vertex Upload Eliminated](https://user-images.githubusercontent.com/1013356/67271036-154d6980-f4ba-11e9-8d4d-f4710daffa32.png)
+
+The result is somewhat unexpected: The GPU time goes down with the elimination of the time spent recreating a 20 MiB vertex buffer and uploading data to it, but the frame time stays about the same.
+
+It turns out that the Vertex upload was hiding latency on the host side. We can see clearly that the time of CPU-side "Render Frame" is no longer close to equal to the GPU full frame time. It is now taking about 3 times longer than the GPU frame. This is our new bottle neck as it is clear that the GPU is underutilized.
+
+## Profiling: CPU dispatch to GPU
+
+We now have a big block in "Render Frame" taking about 3/4 the time of a frame and the assumption that it was waiting on the CPU is proven wrong.
+
+More detail is added to the function calls within "Render Frame" which is in fact encompassing a call to `bgfx::frame()`. The bgfx library already records a lot of performance statistics, but usually encodes them as durations instead of time points.
+
+A small modification to bgfx was gather more information of "Submit CPU", a metric already used in the profiler but now with start and end times. The same was done for view (render passes) stats. And finally, the presorting bgfx does before enqueuing commands to the GPU was profiled.
+
+Additional performance stats were added such as use of dynamic and transient buffers and more importantly: the number of primitives rendered and draw calls dispatched.
+
+
+![L5 profiled](https://user-images.githubusercontent.com/1013356/67271874-b7ba1c80-f4bb-11e9-8969-a785dd451a63.png)
+
+![L2P profiled](https://user-images.githubusercontent.com/1013356/67271875-b7ba1c80-f4bb-11e9-99fd-0f341e72ae37.png)
+
+The results show that most of the time is not spent in sorting but instead in the actual dispatch in each view. The fact that encoding takes so long on the CPU is regrettable and shows that mesh, texture and shader complexity has room to grow.
+
+Another interesting thing to note is that in the best case (Level 2P) and in the worst case (Level 5), the proportion of time spent encoding the bgfx calls, the time spend by bgfx for dispatching the GPU calls and the time spent on the GPU executing those calls is about the same. The ImGui view does not change based on the scene and this is logical since the ui is the same. However, the sorting, the reflection pass and the main pass all seem to scale according to the number of draw calls issued which would make sense if the worst case has much more geometry to render.
+
+A solution to this would be to reduce the amount of geometry assigned to bgfx to encode.
+
+## High level optimization: Cull Geometry to the view frustum
 
 # References
 
