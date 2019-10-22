@@ -108,7 +108,26 @@ Another interesting thing to note is that in the best case (Level 2P) and in the
 
 A solution to this would be to reduce the amount of geometry assigned to bgfx to encode.
 
-## High level optimization: Cull Geometry to the view frustum
+Before starting, though, it is important to know which part of the rendering is most costly.
+
+OpenBlack has five main groups of geometry rendering:
+* Sky
+* Water
+* Island Terrain
+* Entities
+* Debug Cursor
+
+Optimization can be done on the terrain and on entities. The Sky, being only one primitive will never be culled unless fully occluded, the water is the same. The Debug cursor is always in view due to it coming from screen space. The terrain is made of static blocks which could be culled with a one-time acceleration structure and the entities are generally dynamic which would need their acceleration structures updated periodically.
+
+Adding boolean checkboxes to enable or disable any of these groups allows for quickly verifying which of these groups would benefit the most from optimization.
+
+![Sans Entities](https://user-images.githubusercontent.com/1013356/67290172-0e395200-f4e0-11e9-8708-2cea4cf5889d.png)
+
+Skipping Entities lowers the rendering time to around 1ms on both the CPU and GPU. At the speed, there is much more jitter in the timings but it shows an lower limit for the rendering time.
+
+Skipping any of the other entries do not affect the rendering time as much. The most significant speedup, unsurprisingly, comes from removing terrain rendering for a speed-up of about 1ms.
+
+## High level optimization: Cull Entities to the view frustum
 
 # References
 
