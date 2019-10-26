@@ -131,7 +131,30 @@ While culling these entities to the frustum could speed up rendering for certain
 
 Skipping any of the other entries do not affect the rendering time as much. The most significant speedup, unsurprisingly, comes from removing terrain rendering for a speed-up of about 1ms.
 
-## High level optimization: Cull Entities to the view frustum
+## High level optimization: Batching draw commands into Instance draws and sparsely updating transform matrices.
+
+Since most of the time spent in the rendering is due to encoding and dispatching draw call of entities, the number of encoding and dispatching should be optimized.
+
+By far the most expensive draws are those of the trees since there are hundreds of individual draw calls for identical meshes of trees.
+
+The entities are stored in an entity component system which loops through all types of entities one at a time in a data-oriented way using entt [7].
+
+The data-oriented design is however, impeded by the fact that for each instance of an entity, we encode a matrix uniform upload and then encode a draw command. Worse still, the matrix uniform upload was done for each pass. openblack does two rendering passes: one for the water reflection and one for the actual scene. This means that matrices are uploaded twice with the same data.
+
+
+The solution to this was to firstly decouple matrix update from draw call dispatch. A new function called `PrepareDraw` was added to be called only once during uniform updates. This already reduces the time spent in half. This function has one traversals of every entity and one traversal of every mesh. Since there is a lesser or equal number of meshes than of entities and they are done sequentially, this does not increase the algorithmic complexity. The first traversal counts the number of instances of every entity's meshes there are and stores the result. If the amount of instances is larger than the size of the dynamic GPU buffer reserved for these instances' uniforms, then it is resized. The second traversal traverses the entities again in batches of meshes and stores their uniforms in a semi-sorted way based on the counting from the previous pass. This way all matrices of one mesh type are sequential and followed by all matrices of another mesh type until the last mesh type. These uniforms are then uploaded to a dynamic GPU buffer in one copy command.
+
+This reduces the overhead of command dispatching and hardware transfers from `#entities` to `1` while the traversal stays the same save for the smaller amount of operations and being done once instead of once per pass. The operations are essentially incrementing integers (counting) while traversing data in a linear way in the first pass and writing uniform data to a buffer in a linear way in the second pass.
+
+Additionally, this update is done only when the scene updates. Since this scene is static most of the time, this function call has zero cost.
+
+Finally, the original `DrawModel` call is simplified to traversing the result from the first part of `PrepareDraw` and submitting instanced draw calls of every type of entity with the offset of their uniforms in the dynamic buffer.
+
+This reduces the traversal complexity from `O(#entities)` to `O(#mesh types)` which in practice goes from a few thousands to less than a hundred. This being the only function called in a static scene and receiving the best complexity improvement means the speed-up is significant. It also means that in a scene where the number of trees, for example, increases and decreases, the cost of this function remains constant as the complexity is linked to the type tree and not the number of trees. The cost savings are saved in both this traversal and in the call dispatch. The GPU drawing of these will still scale based on the number of instances but the cost is very low.
+
+Indeed this is what we see. The frame time has been reduced to 1.5ms. Command encoding takes 0.2 ms per pass and the library's dispatch is now down to 0.5 ms per pass. The GPU frame time is now taking longer than the CPU frame time.
+![Instanced drawing](https://user-images.githubusercontent.com/1013356/67618417-cbcd8900-f7ef-11e9-943f-c2af75c41358.png)
+
 
 # References
 
@@ -141,3 +164,4 @@ Skipping any of the other entries do not affect the rendering time as much. The 
 * [4] https://github.com/bkaradzic/bgfx
 * [5] https://github.com/openblack/openblack/pull/140
 * [6] https://github.com/openblack/openblack/pull/141
+* [7] https://github.com/skypjack/entt
