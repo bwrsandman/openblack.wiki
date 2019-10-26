@@ -155,6 +155,8 @@ This reduces the traversal complexity from `O(#entities)` to `O(#mesh types)` wh
 Indeed this is what we see. The frame time has been reduced to 3.0ms. Command encoding takes 0.6 ms per pass and the library's dispatch is now down to 1.0 ms per pass. The rendering is around 300 Hz and it is actually updating faster than the time a screenshot takes to save the image.
 ![Instanced drawing](https://user-images.githubusercontent.com/1013356/67618535-0a177800-f7f1-11e9-8e4a-0d5c8d71b3d3.png)
 
+With that done, I contacted the maintainer and created a pull request [8] with my changes.
+
 ## Multithreading: Moving rendering to its own thread.
 
 # References
@@ -166,3 +168,4 @@ Indeed this is what we see. The frame time has been reduced to 3.0ms. Command en
 * [5] https://github.com/openblack/openblack/pull/140
 * [6] https://github.com/openblack/openblack/pull/141
 * [7] https://github.com/skypjack/entt
+* [8] https://github.com/openblack/openblack/pull/142
