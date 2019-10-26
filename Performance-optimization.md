@@ -87,6 +87,8 @@ The result is somewhat unexpected: The GPU time goes down with the elimination o
 
 It turns out that the Vertex upload was hiding latency on the host side. We can see clearly that the time of CPU-side "Render Frame" is no longer close to equal to the GPU full frame time. It is now taking about 3 times longer than the GPU frame. This is our new bottle neck as it is clear that the GPU is underutilized.
 
+That being said, I proposed the changes to the upstream project [5].
+
 ## Profiling: CPU dispatch to GPU
 
 We now have a big block in "Render Frame" taking about 3/4 the time of a frame and the assumption that it was waiting on the CPU is proven wrong.
@@ -117,13 +119,15 @@ OpenBlack has five main groups of geometry rendering:
 * Entities
 * Debug Cursor
 
-Optimization can be done on the terrain and on entities. The Sky, being only one primitive will never be culled unless fully occluded, the water is the same. The Debug cursor is always in view due to it coming from screen space. The terrain is made of static blocks which could be culled with a one-time acceleration structure and the entities are generally dynamic which would need their acceleration structures updated periodically.
+Optimization can be done on the terrain and on entities. The Sky, being only one primitive with its own specific state and geometry can be seen as a constant overhead as it will never scale, the water and debug cursors are the same. The terrain is made of static blocks which could be drawn as instances. The entities are the most wildly varying geometries. They are dynamic and their numbers can vary even throughout a game play (e.g. trees grow and spread creating new trees to render).
 
 Adding boolean checkboxes to enable or disable any of these groups allows for quickly verifying which of these groups would benefit the most from optimization.
 
 ![Sans Entities](https://user-images.githubusercontent.com/1013356/67290172-0e395200-f4e0-11e9-8708-2cea4cf5889d.png)
 
-Skipping Entities lowers the rendering time to around 1ms on both the CPU and GPU. At the speed, there is much more jitter in the timings but it shows an lower limit for the rendering time.
+Skipping Entities lowers the rendering time to around 1ms on both the CPU and GPU. At the speed, there is much more relative jitter in the timings but it shows a lower limit for the rendering time.
+
+While culling these entities to the frustum could speed up rendering for certain angles of the camera, it wouldn't provide enough of a general speed-up to the recorded performance bottle necks of the encoding. Nevertheless, since I was already exploring this, I added the functionality of bounding boxes to the engine for future use such as culling but also picking.
 
 Skipping any of the other entries do not affect the rendering time as much. The most significant speedup, unsurprisingly, comes from removing terrain rendering for a speed-up of about 1ms.
 
@@ -135,3 +139,4 @@ Skipping any of the other entries do not affect the rendering time as much. The 
 * [2] http://www.brendangregg.com/flamegraphs.html
 * [3] https://github.com/bwrsandman/imgui-flame-graph
 * [4] https://github.com/bkaradzic/bgfx
+* [5] https://github.com/openblack/openblack/pull/140
