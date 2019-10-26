@@ -127,7 +127,7 @@ Adding boolean checkboxes to enable or disable any of these groups allows for qu
 
 Skipping Entities lowers the rendering time to around 1ms on both the CPU and GPU. At the speed, there is much more relative jitter in the timings but it shows a lower limit for the rendering time.
 
-While culling these entities to the frustum could speed up rendering for certain angles of the camera, it wouldn't provide enough of a general speed-up to the recorded performance bottle necks of the encoding. Nevertheless, since I was already exploring this, I added the functionality of bounding boxes to the engine for future use such as culling but also picking.
+While culling these entities to the frustum could speed up rendering for certain angles of the camera, it wouldn't provide enough of a general speed-up to the recorded performance bottle necks of the encoding. Nevertheless, since I was already exploring this, I added the functionality of bounding boxes to the engine for future use such as culling but also picking and intersections [6].
 
 Skipping any of the other entries do not affect the rendering time as much. The most significant speedup, unsurprisingly, comes from removing terrain rendering for a speed-up of about 1ms.
 
@@ -140,3 +140,4 @@ Skipping any of the other entries do not affect the rendering time as much. The 
 * [3] https://github.com/bwrsandman/imgui-flame-graph
 * [4] https://github.com/bkaradzic/bgfx
 * [5] https://github.com/openblack/openblack/pull/140
+* [6] https://github.com/openblack/openblack/pull/141
