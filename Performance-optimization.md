@@ -152,9 +152,10 @@ Finally, the original `DrawModel` call is simplified to traversing the result fr
 
 This reduces the traversal complexity from `O(#entities)` to `O(#mesh types)` which in practice goes from a few thousands to less than a hundred. This being the only function called in a static scene and receiving the best complexity improvement means the speed-up is significant. It also means that in a scene where the number of trees, for example, increases and decreases, the cost of this function remains constant as the complexity is linked to the type tree and not the number of trees. The cost savings are saved in both this traversal and in the call dispatch. The GPU drawing of these will still scale based on the number of instances but the cost is very low.
 
-Indeed this is what we see. The frame time has been reduced to 1.5ms. Command encoding takes 0.2 ms per pass and the library's dispatch is now down to 0.5 ms per pass. The GPU frame time is now taking longer than the CPU frame time.
-![Instanced drawing](https://user-images.githubusercontent.com/1013356/67618417-cbcd8900-f7ef-11e9-943f-c2af75c41358.png)
+Indeed this is what we see. The frame time has been reduced to 3.0ms. Command encoding takes 0.6 ms per pass and the library's dispatch is now down to 1.0 ms per pass. The rendering is around 300 Hz and it is actually updating faster than the time a screenshot takes to save the image.
+![Instanced drawing](https://user-images.githubusercontent.com/1013356/67618535-0a177800-f7f1-11e9-8e4a-0d5c8d71b3d3.png)
 
+## Multithreading: Moving rendering to its own thread.
 
 # References
 
