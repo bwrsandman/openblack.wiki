@@ -185,6 +185,12 @@ Some low-level command optimizations were done in the previous steps but optimiz
 
 To address the OpenGL driver problem in the future, which is a well known problem, the project should switch to a lower-level rendering API such as Vulkan and Direct3D12. This was out of the scope of the assignment because the current implementation of Vulkan and Direct3D12 have major bugs and do not render anything.
 
+The original optimization goal was to be able to run level 5 at full screen with my 144Hz screen.
+The second goal was to reach performance of the fastest level (2P) with the slowest level (5).
+The original time of a frame for the fastest level was 2.6 ms and 10 ms for the slowest.
+With all the optimizations listed, openblack runs the slowest level at 2.4 ms and even faster without the profiler.
+
+All in all this was a huge success. Not only is the code now much faster, it scales better with the number of entities. And on top of that, this optimization came with many improvements to architecture, functionality and bug fixes. In total, 18 pull requests [9] were sent to the openblack project with most of them merged. Additionally, some pull requests were sent to bgfx [10].
 
 
 # References
@@ -197,3 +203,5 @@ To address the OpenGL driver problem in the future, which is a well known proble
 * [6] https://github.com/openblack/openblack/pull/141
 * [7] https://github.com/skypjack/entt
 * [8] https://github.com/openblack/openblack/pull/142
+* [9] https://github.com/openblack/openblack/pulls?utf8=%E2%9C%93&q=is%3Apr+author%3Abwrsandman+
+* [10] https://github.com/bkaradzic/bgfx/pulls/bwrsandman
