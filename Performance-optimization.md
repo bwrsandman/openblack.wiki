@@ -157,7 +157,25 @@ Indeed this is what we see. The frame time has been reduced to 3.0ms. Command en
 
 With that done, I contacted the maintainer and created a pull request [8] with my changes.
 
-## Multithreading: Moving rendering to its own thread.
+## Multithreading: Moving encoding to threads.
+
+The rendering library bgfx has a concept of encoders which are thread-safe ways to encode drawing commands.
+This allows the use of multiple threads to encode multiple draw commands. This does not reduce the overhead in the RenderFrame section which unfortunately dominates the frame.
+
+That section in question does not provide a lot of areas to optimize. The time spent is mostly in the proprietary opengl driver and the rest is already low-level optimized.
+
+![image](https://user-images.githubusercontent.com/1013356/67789866-f8460700-fa74-11e9-8a42-9693aef596c5.png)
+
+In the encoding section, the models still dominate the drawing. This is because a draw command is encoded for each of the 600 models. In order to optimize this encoding, a specialized thread pool was created to divide the work but keep the threads alive and waiting on a conditional variable. This allows the work to be be divided between threads.
+An encoder per frame and per thread is spawned and re-used between passes. After the passes are done, the main thread waits on an execution fence in the thread pool before submitting the encoders.
+
+The speed-up was a modest half millisecond.
+
+![Screenshot from 2019-10-29 17-49-28](https://user-images.githubusercontent.com/1013356/67789613-8e2d6200-fa74-11e9-9999-6e4dc4d76ff4.png)
+
+The changes push the project to new speed record but the complexity of a thread pool is too much for the project to stay maintainable in the future. 
+
+
 
 # References
 
