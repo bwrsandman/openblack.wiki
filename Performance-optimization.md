@@ -157,14 +157,25 @@ Indeed this is what we see. The frame time has been reduced to 3.0ms. Command en
 
 With that done, I contacted the maintainer and created a pull request [8] with my changes.
 
-## Multithreading: Moving encoding to threads.
+## Multithreading: Moving draw call dispatch to own thread.
 
 The rendering library bgfx has a concept of encoders which are thread-safe ways to encode drawing commands.
 This allows the use of multiple threads to encode multiple draw commands. This does not reduce the overhead in the RenderFrame section which unfortunately dominates the frame.
 
 That section in question does not provide a lot of areas to optimize. The time spent is mostly in the proprietary opengl driver and the rest is already low-level optimized.
 
-![image](https://user-images.githubusercontent.com/1013356/67789866-f8460700-fa74-11e9-8a42-9693aef596c5.png)
+![driver section](https://user-images.githubusercontent.com/1013356/67789866-f8460700-fa74-11e9-8a42-9693aef596c5.png)
+
+However, thanks to bgfx's multithreaded encoders, the dispatch section can be moved to its own thread and be made to wait on the encoding.
+
+With the dispatch to OpenGL on another thread, the frame time become less than 2 ms. The ratio of time spent by the encoders on the encoding thread becomes significant again.
+
+![Encoding significant](https://user-images.githubusercontent.com/1013356/67810878-c72cfd00-fa9b-11e9-8330-4a6eac379f4d.png)
+
+These changes were presented to the upstream project to be incorporated [9].
+
+
+## Multithreading: Moving encoding to threads.
 
 In the encoding section, the models still dominate the drawing. This is because a draw command is encoded for each of the 600 models. In order to optimize this encoding, a specialized thread pool was created to divide the work but keep the threads alive and waiting on a conditional variable. This allows the work to be be divided between threads.
 An encoder per frame and per thread is spawned and re-used between passes. After the passes are done, the main thread waits on an execution fence in the thread pool before submitting the encoders.
@@ -190,7 +201,7 @@ The second goal was to reach performance of the fastest level (2P) with the slow
 The original time of a frame for the fastest level was 2.6 ms and 10 ms for the slowest.
 With all the optimizations listed, openblack runs the slowest level at 2.4 ms and even faster without the profiler.
 
-All in all this was a huge success. Not only is the code now much faster, it scales better with the number of entities. And on top of that, this optimization came with many improvements to architecture, functionality and bug fixes. In total, 18 pull requests [9] were sent to the openblack project with most of them merged. Additionally, some pull requests were sent to bgfx [10].
+All in all this was a huge success. Not only is the code now much faster, it scales better with the number of entities. And on top of that, this optimization came with many improvements to architecture, functionality and bug fixes. In total, 18 pull requests [10] were sent to the openblack project with most of them merged. Additionally, some pull requests were sent to bgfx [11].
 
 
 # References
@@ -203,5 +214,6 @@ All in all this was a huge success. Not only is the code now much faster, it sca
 * [6] https://github.com/openblack/openblack/pull/141
 * [7] https://github.com/skypjack/entt
 * [8] https://github.com/openblack/openblack/pull/142
-* [9] https://github.com/openblack/openblack/pulls?utf8=%E2%9C%93&q=is%3Apr+author%3Abwrsandman+
-* [10] https://github.com/bkaradzic/bgfx/pulls/bwrsandman
+* [9] https://github.com/openblack/openblack/pull/146
+* [10] https://github.com/openblack/openblack/pulls?utf8=%E2%9C%93&q=is%3Apr+author%3Abwrsandman+
+* [11] https://github.com/bkaradzic/bgfx/pulls/bwrsandman
