@@ -180,17 +180,19 @@ These changes were presented to the upstream project to be incorporated [9].
 In the encoding section, the models still dominate the drawing. This is because a draw command is encoded for each of the 600 models. In order to optimize this encoding, a specialized thread pool was created to divide the work but keep the threads alive and waiting on a conditional variable. This allows the work to be be divided between threads.
 An encoder per frame and per thread is spawned and re-used between passes. After the passes are done, the main thread waits on an execution fence in the thread pool before submitting the encoders.
 
-The speed-up was a modest half millisecond.
+The speed-up was a modest quarter millisecond.
 
-![Screenshot from 2019-10-29 17-49-28](https://user-images.githubusercontent.com/1013356/67789613-8e2d6200-fa74-11e9-9999-6e4dc4d76ff4.png)
+![Threadpool](https://user-images.githubusercontent.com/1013356/67811443-17588f00-fa9d-11e9-9457-80bcc45bbdc8.png)
 
-The changes push the project to new speed record but the complexity of a thread pool is too much for the project to stay maintainable in the future. 
+The changes push the project to new speed record but the complexity of a thread pool is too much for the project to stay maintainable in the future. The speed-up is also far from the theoretical maximum when using 8 threads.
 
 # Conclusion
 
 By far the most beneficial optimization was done in the first iteration. It did a lot of things at the same time and demonstrate how the design of a GPU tends to allow pre-calculation and data-driven development to thrive. Moving uniforms into a large buffer for instancing not only prevents expensive calculations, but puts data in a linear access pattern with proper memory alignment for the GPU cache lines. Instancing is a very basic form of GPGPU offloading the cost of encoding and dispatching individual calls to the GPU.
 
-Multi-threaded encoding would have had much more of an impact if instancing wasn't a solution. It does help but since more than 3/4 of a frame is in the OpenGL driver due to state changes and dispatch commands going through the OpenGL state machine, this was a dead end. The small speed-up of an already lightning fast render loop was not worth the overhead of maintaining it. This could possibly change if the scene is not static.
+Multi-threaded encoding would have had much more of an impact if instancing wasn't a solution. It does help but since more than 3/4 of a frame is in the OpenGL driver due to state changes and dispatch commands going through the OpenGL state machine.
+
+The small speed-up in encoding of an already lightning fast render loop was not worth the overhead of maintaining it. This could possibly change if the scene is not static.
 
 Some low-level command optimizations were done in the previous steps but optimizing other sections of code were not possible in the case of bgfx which already has cache-line aligned data structures and is heavily optimized and other cases were not significant enough to do anything about. Some functions had too many arguments which overran the amount of available registers and they were reduced.
 
@@ -199,7 +201,7 @@ To address the OpenGL driver problem in the future, which is a well known proble
 The original optimization goal was to be able to run level 5 at full screen with my 144Hz screen.
 The second goal was to reach performance of the fastest level (2P) with the slowest level (5).
 The original time of a frame for the fastest level was 2.6 ms and 10 ms for the slowest.
-With all the optimizations listed, openblack runs the slowest level at 2.4 ms and even faster without the profiler.
+With all the optimizations listed, openblack runs the slowest level at 1.8 ms and even faster without the profiler.
 
 All in all this was a huge success. Not only is the code now much faster, it scales better with the number of entities. And on top of that, this optimization came with many improvements to architecture, functionality and bug fixes. In total, 18 pull requests [10] were sent to the openblack project with most of them merged. Additionally, some pull requests were sent to bgfx [11].
 
